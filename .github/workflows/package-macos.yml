@@ -106,13 +106,59 @@ jobs:
           DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk macosx --show-sdk-version
 
       - name: Install build tools
+        timeout-minutes: 20
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_NO_ANALYTICS: "1"
         run: |
           set -euo pipefail
-          brew install llvm lld mtools dtc unifdef bison pkgconf openssl@3 glslang && brew cleanup --prune=all
+          # Homebrew no longer ships Intel macOS bottles for many formulas, so plain
+          # `brew install` compiles llvm/openssl/rust from source until timeout. Pull
+          # published Intel (x86_64) bottles directly from ghcr.io instead.
+          python3 device/scripts/install-intel-bottle.py \
+            --keg llvm@18 --keg openssl@3 \
+            --check dtc --check fdtget --check fdtput \
+            --check mformat --check mcopy \
+            --check lzfse --check zstd --check pkg-config --check bison
+
+          if ! command -v ipsw >/dev/null 2>&1; then
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/ipsw.tar.gz" \
+              https://github.com/blacktop/ipsw/releases/latest/download/ipsw_macOS_x86_64.tar.gz
+            tar xzf "$RUNNER_TEMP/ipsw.tar.gz" -C "$RUNNER_TEMP" ipsw
+            sudo install -m 755 "$RUNNER_TEMP/ipsw" /usr/local/bin/ipsw
+          fi
+
+          # Keep Xcode's clang on PATH; expose LLVM/lld via /usr/local/opt/{llvm,lld}
+          # so scripts/unixnu/util.py EXTRA_BIN and NativeMetal find them keg-only.
+          LLVM_KEG=/usr/local/opt/llvm@18
+          [ -x "$LLVM_KEG/bin/clang" ] || LLVM_KEG=/usr/local/opt/llvm
+          [ -x "$LLVM_KEG/bin/clang" ] || { echo "LLVM clang not found" >&2; exit 1; }
+          if [ ! -e /usr/local/opt/llvm ]; then
+            sudo ln -sfn "$LLVM_KEG" /usr/local/opt/llvm
+          fi
+          CMAJOR=$("$LLVM_KEG/bin/clang" --version | sed -nE 's/.*version ([0-9]+)\..*/\1/p' | head -n 1)
+          if [ ! -x /usr/local/opt/llvm/bin/lld-link ]; then
+            for cand in /usr/local/opt/lld/bin/lld-link $(sudo find /usr/local/Cellar -path '*/bin/lld-link' 2>/dev/null || true); do
+              [ -x "$cand" ] || continue
+              LMAJOR=$("$cand" --version | sed -nE 's/.*version ([0-9]+)\..*/\1/p' | head -n 1)
+              if [ -n "$CMAJOR" ] && [ "$LMAJOR" = "$CMAJOR" ]; then
+                sudo ln -sf "$cand" /usr/local/opt/llvm/bin/lld-link
+                break
+              fi
+            done
+          fi
           for t in clang clang++ make git cmake ninja dtc fdtget fdtput aea compression_tool \
-                   mformat mcopy unifdef zstd lld-link llvm-nm llvm-objcopy llvm-lib llvm-rc; do
-            command -v "$t" >/dev/null || echo "note: missing $t"
+                   mformat mcopy unifdef zstd pkg-config bison ipsw; do
+            command -v "$t" >/dev/null || { echo "missing tool on PATH: $t" >&2; exit 1; }
           done
+          for t in clang lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
+            [ -x "/usr/local/opt/llvm/bin/$t" ] || { echo "missing /usr/local/opt/llvm/bin/$t" >&2; exit 1; }
+          done
+          clang --version | head -n 1
+          /usr/local/opt/llvm/bin/clang --version | head -n 1
+          /usr/local/opt/llvm/bin/lld-link --version
+          df -h /System/Volumes/Data
 
       - name: Rust toolchain for NativeMetal
         run: |
