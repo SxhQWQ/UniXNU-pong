@@ -21,8 +21,8 @@ include_dirs = ["soc:dts"]
 
 [userdata]
 # Pong LUN 0 GPT bounds, also enforced by the native transport.
-first_lba = 0x413248
-last_lba = 0x75a40ea
+first_lba = 0x39D3400
+last_lba = 0x75A67FA
 lba_bytes = 4096
 
 [ipsw]
@@ -144,7 +144,7 @@ target = "macos27"
 build = "26C5035r"
 trust_components = ["StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache"]
 data_seed_tool = "scripts/make-macos-data-seed.py"
-data_gib = 110
+data_gib = 218
 skip_setup = false
 gpu_addon = true
 
