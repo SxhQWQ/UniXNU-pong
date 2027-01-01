@@ -229,6 +229,12 @@ jobs:
           ./unixnu tree
           df -h "$GITHUB_WORKSPACE"
 
+      - name: Bootstrap the root policy fixtures
+        working-directory: unixnu
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 "$GITHUB_WORKSPACE/device/scripts/bootstrap-root-policies.py"
+
       - name: Restore the cached installation seed
         uses: actions/cache/restore@v4
         id: data-cache
