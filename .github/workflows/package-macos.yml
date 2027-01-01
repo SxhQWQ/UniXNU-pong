@@ -257,14 +257,22 @@ jobs:
             echo "No cached seed and init_data is false" >&2
             exit 1
           fi
-          OS_IMAGE=$(find out/ipsw -maxdepth 2 -type f -iname '*.dmg' -exec ls -S {} + 2>/dev/null | head -n 1)
-          [ -n "$OS_IMAGE" ] || { find out/ipsw -maxdepth 3 2>/dev/null >&2; echo "No OS image from the fetch step" >&2; exit 1; }
-          echo "Seed OS image: $OS_IMAGE" 
-          echo "Creating the seed from $OS_IMAGE"
+          # Free runner disk: older Xcode versions are not needed for the build.
+          sudo rm -rf /Applications/Xcode_16*.app /Applications/Xcode_26.[0-5].app 2>/dev/null || true
+          df -h /System/Volumes/Data
+          # The engine decrypts the OS container and prints the seed command when no
+          # seed exists (docs/zh/porting/macos.md step 4). Capture it.
+          set +e
+          ./unixnu build kernel payload --os macos-27 > seed-run.log 2>&1
+          set -e
+          tail -n 60 seed-run.log || true
+          OS_IMAGE=$(grep -oE '/[^ "]+\.dmg' seed-run.log | grep -v '\.aea' | head -n 1)
+          [ -n "$OS_IMAGE" ] || { echo 'Engine did not print a decrypted OS image path' >&2; exit 1; }
+          echo "Seed OS image: $OS_IMAGE"
           sudo -v
           printf '{"name":"unixnu","password":"%s","real_name":"unixnu"}\n' "$UNIXNU_LAB_PASSWORD" > "$RUNNER_TEMP/account.json"
           sudo -n python3 scripts/make-macos-data-seed.py \
-            "$OS_IMAGE" "$SEED" --gib 210 \
+            "$OS_IMAGE" "$SEED" --gib 110 \
             --skip-setup --user-stdin --auto-login < "$RUNNER_TEMP/account.json"
           rm -f "$RUNNER_TEMP/account.json"
 
