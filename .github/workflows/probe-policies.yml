@@ -9,7 +9,7 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Check out UniXNU core
         uses: actions/checkout@v4
@@ -32,21 +32,16 @@ jobs:
           UNIXNU_LAB_PASSWORD: ${{ secrets.UNIXNU_LAB_PASSWORD }}
         run: |
           set -x
-          ./unixnu defconfig --os macos-27 2>&1 | tail -6
-          ./unixnu tree --os macos-27 2>&1 | tail -6
-          ./unixnu fetch --os macos-27 2>&1 | tail -40
+          ./unixnu defconfig --os macos-27 -D "$GITHUB_WORKSPACE/device" 2>&1 | tail -8
+          ./unixnu tree --os macos-27 2>&1 | tail -8
+          ./unixnu fetch --os macos-27 2>&1 | tail -30
           echo '=== images ==='
           find out -maxdepth 9 \( -name "*.dmg" -o -name "*.aea" -o -name "*.img" -o -name "*.bin" \) -size +1M 2>/dev/null | head -40
           echo '=== out dirs ==='
-          find out -maxdepth 6 -type d 2>/dev/null | head -40
-          echo '=== root section of device board.toml ==='
-          grep -B2 -A14 '\[root\]' "$GITHUB_WORKSPACE/device/board.toml" || true
-          echo '=== engine policy scripts ==='
-          ls scripts/ | grep -i 'polic' || true
-          TREE=$(find out -maxdepth 6 -type d -name 'tree' 2>/dev/null | head -1)
-          echo "TREE=$TREE"
-          if [ -n "$TREE" ]; then
-            ls "$TREE/scripts/" 2>/dev/null | grep -i 'polic\|make-root' || echo 'tree scripts has no policy files'
-          fi
+          find out -maxdepth 6 -type d 2>/dev/null | head -50
+          echo '=== root policies shipped in core ==='
+          find scripts/policies -maxdepth 3 2>/dev/null | head -30
           echo '=== kits ==='
-          ls kits/VerifiedRoot/tools/ 2>/dev/null | head
+          ls kits/VerifiedRoot/tools/ kits/VerifiedRoot/tests/ 2>/dev/null | head
+          echo '=== make-root-policies on PATH check ==='
+          command -v openssl; openssl version
