@@ -139,7 +139,7 @@ target = "macos27"
 build = "26C5035r"
 trust_components = ["StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache"]
 data_seed_tool = "scripts/make-macos-data-seed.py"
-data_gib = 210
+data_gib = 110
 skip_setup = false
 gpu_addon = true
 

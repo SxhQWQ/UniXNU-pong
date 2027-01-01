@@ -108,7 +108,7 @@ jobs:
       - name: Install build tools
         run: |
           set -euo pipefail
-          brew install llvm lld mtools dtc unifdef bison pkgconf openssl@3 glslang
+          brew install llvm lld mtools dtc unifdef bison pkgconf openssl@3 glslang && brew cleanup --prune=all
           for t in clang clang++ make git cmake ninja dtc fdtget fdtput aea compression_tool \
                    mformat mcopy unifdef zstd lld-link llvm-nm llvm-objcopy llvm-lib llvm-rc; do
             command -v "$t" >/dev/null || echo "note: missing $t"
@@ -224,6 +224,7 @@ jobs:
         run: |
           set -euo pipefail
           ./unixnu fetch --os macos-27
+          ./unixnu ipsw fetch --os macos-27
           ./unixnu ipsw info --os macos-27
           ./unixnu tree
           df -h "$GITHUB_WORKSPACE"
@@ -256,8 +257,8 @@ jobs:
             echo "No cached seed and init_data is false" >&2
             exit 1
           fi
-          OS_IMAGE=$(find out/ipsw/26C5035r -maxdepth 1 -type f \( -name 'OS*.dmg' -o -name '*OS*.raw.dmg' \) | head -n 1)
-          [ -n "$OS_IMAGE" ] || { ls -la out/ipsw/26C5035r/ >&2; echo "No OS image from the fetch step" >&2; exit 1; }
+          OS_IMAGE=$(find out -maxdepth 4 -type f \( -iname 'OS*.raw.dmg' -o -iname 'os.dmg' -o -iname 'OS.dmg' \) 2>/dev/null | head -n 1)
+          [ -n "$OS_IMAGE" ] || { find out/ipsw -maxdepth 3 2>/dev/null >&2; echo "No OS image from the fetch step" >&2; exit 1; }
           echo "Creating the seed from $OS_IMAGE"
           sudo -v
           printf '{"name":"unixnu","password":"%s","real_name":"unixnu"}\n' "$UNIXNU_LAB_PASSWORD" > "$RUNNER_TEMP/account.json"
