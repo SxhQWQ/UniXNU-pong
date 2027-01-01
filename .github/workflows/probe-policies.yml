@@ -1,0 +1,57 @@
+name: probe policies inputs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 150
+    steps:
+      - name: Check out UniXNU core
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: main
+          path: unixnu
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Check out the Pong device repository
+        uses: actions/checkout@v4
+        with:
+          path: device
+          submodules: recursive
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          LATEST_26=$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | sort -V | tail -n 1)
+          [ -n "$LATEST_26" ] && echo "DEVELOPER_DIR=$LATEST_26/Contents/Developer" >> "$GITHUB_ENV"
+
+      - name: Install tools
+        run: |
+          set -euo pipefail
+          brew install openssl@3 >/dev/null 2>&1 || true
+          command -v openssl && openssl version
+
+      - name: Probe defconfig/tree/fetch layout
+        working-directory: unixnu
+        env:
+          UNIXNU_LAB_PASSWORD: ${{ secrets.UNIXNU_LAB_PASSWORD }}
+        run: |
+          set -x
+          ./unixnu defconfig --os macos-27 2>&1 | tail -6
+          ./unixnu tree --os macos-27 2>&1 | tail -6
+          ./unixnu fetch --os macos-27 2>&1 | tail -40
+          echo '=== images ==='
+          find out -maxdepth 9 \( -name "*.dmg" -o -name "*.aea" -o -name "*.img" -o -name "*.bin" \) -size +1M 2>/dev/null | head -40
+          echo '=== root section of device board.toml ==='
+          grep -B2 -A14 '\[root\]' "$GITHUB_WORKSPACE/device/board.toml" || grep -n 'image_sha256\|volume_uuid' "$GITHUB_WORKSPACE/device/board.toml" | head -20
+          echo '=== engine policy scripts ==='
+          ls scripts/ | grep -i 'polic' || true
+          ls out/pong/macos-27.3-26C5035r/pong_macos/tree/scripts/ 2>/dev/null | grep -i 'polic\|make-root' || echo 'tree scripts has no policy files'
+          ls out/pong/macos-27.3-26C5035r/pong_macos/tree/scripts/make-root-policies.py 2>/dev/null || true
