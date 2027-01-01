@@ -25,6 +25,11 @@ first_lba = 0x413248
 last_lba = 0x75a40ea
 lba_bytes = 4096
 
+[ipsw]
+# The Data seed is made from the OS container; SystemOS and App feed the root
+# windows (profiles/os/macos-27.3-26C5035r [userdata]).
+fetch = ["OS", "Cryptex1,SystemOS", "Cryptex1,AppOS"]
+
 [kernel]
 defconfig = "pong_macos_defconfig"
 config_fragments = ["arch:configs/common.config", "soc:configs/sm8475.config", "os:configs/macos.config"]
