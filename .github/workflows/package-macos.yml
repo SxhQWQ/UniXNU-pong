@@ -328,6 +328,33 @@ jobs:
             --skip-setup --user-stdin --auto-login < "$RUNNER_TEMP/account.json"
           rm -f "$RUNNER_TEMP/account.json"
 
+      - name: Build the NativeAdrenoMetal GPU bundle
+        working-directory: unixnu
+        run: |
+          set -euo pipefail
+          python3 scripts/build-native-metal-plugin.py \
+            --source "$GITHUB_WORKSPACE/NativeMetal" \
+            --target macos27
+
+      - name: Package the Pong GPU addon and owner trust cache
+        working-directory: unixnu
+        run: |
+          set -euo pipefail
+          ./unixnu ipsw extract StaticTrustCache --os macos-27
+          STOCK=$(find out -type f -iname '*StaticTrustCache*' | head -1)
+          if [ -z "$STOCK" ]; then
+            STOCK=$(find out -type f -name '*.trustcache' | grep -i static | head -1)
+          fi
+          [ -n "$STOCK" ] || { echo 'No stock StaticTrustCache found in out/' >&2; exit 1; }
+          echo "stock trust cache: $STOCK"
+          rm -rf out/gpuaddon
+          python3 "$GITHUB_WORKSPACE/device/scripts/build-pong-macos-gpu-addon.py" \
+            --core . \
+            --bundle build/native-metal-plugin-macos27/NativeAdrenoMetal.bundle \
+            --stock-trust "$STOCK" \
+            --out out/gpuaddon
+          ls -la out/gpuaddon
+
       - name: Build the kernel and payload
         working-directory: unixnu
         env:
@@ -335,7 +362,9 @@ jobs:
         run: |
           set -euo pipefail
           ./unixnu build kernel payload --os macos-27 \
-            --data-ramdisk "$WORK_DIR/runtime/data.dbr"
+            --data-ramdisk "$WORK_DIR/runtime/data.dbr" \
+            --gpu-addon out/gpuaddon/pong-a730-nativemetal.gpuaddon \
+            --owner-trust-cache out/gpuaddon/pong-a730-nativemetal-trust.bundle
 
       - name: Build the package EFI
         working-directory: unixnu
